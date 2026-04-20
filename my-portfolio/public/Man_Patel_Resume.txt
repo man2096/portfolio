@@ -1,0 +1,58 @@
+Man Patel
+Full Stack Developer
+
+Contact Information:
+Email: man.patel@example.com
+Phone: +91 9054882074
+Location: Ahmedabad, India
+LinkedIn: linkedin.com/in/manpatel
+GitHub: github.com/man2096
+
+Professional Summary:
+Experienced Full Stack Developer with 3+ years of expertise in React, Node.js, Python, and AI/ML technologies. Passionate about creating innovative web applications and solving complex problems. Strong background in modern development practices and agile methodologies.
+
+Skills:
+- Frontend: React, JavaScript, TypeScript, HTML5, CSS3, Tailwind CSS
+- Backend: Node.js, Express.js, Python, Django, REST APIs
+- Database: MongoDB, PostgreSQL, MySQL
+- AI/ML: TensorFlow, PyTorch, Scikit-learn, OpenAI API
+- Tools: Git, Docker, AWS, Vercel, Figma
+- Other: Agile/Scrum, CI/CD, Testing (Jest, Cypress)
+
+Experience:
+
+Senior Full Stack Developer
+Tech Solutions Inc. | 2022 - Present
+- Led development of 5+ full-stack web applications serving 10k+ users
+- Implemented AI-powered features using OpenAI API, increasing user engagement by 40%
+- Built responsive React applications with 95%+ performance scores
+- Mentored junior developers and established coding standards
+
+Full Stack Developer
+StartupXYZ | 2020 - 2022
+- Developed MVP for SaaS platform using React and Node.js
+- Integrated machine learning models for predictive analytics
+- Collaborated with design team to implement pixel-perfect UI/UX
+- Reduced application load time by 60% through optimization
+
+Education:
+Bachelor of Science in Computer Science
+University Name | 2016 - 2020
+- GPA: 3.8/4.0
+- Relevant Coursework: Data Structures, Algorithms, Machine Learning
+
+Projects:
+1. AI-Powered Task Manager - React/Node.js app with ML recommendations
+2. E-commerce Platform - Full-stack solution with payment integration
+3. Data Visualization Dashboard - Python/Django with interactive charts
+4. Chat Application - Real-time messaging with WebSocket integration
+
+Certifications:
+- AWS Certified Developer - Associate
+- Google Cloud Professional Cloud Architect
+- React Developer Certification
+
+Languages:
+- English (Native)
+- Hindi (Native)
+- Spanish (Conversational)

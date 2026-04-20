@@ -1,0 +1,14 @@
+{
+  "scripts": {
+    "dev": "cd my-portfolio && npm run dev",
+    "build": "cd my-portfolio && npm run build",
+    "lint": "cd my-portfolio && npm run lint",
+    "preview": "cd my-portfolio && npm run preview",
+    "backend:start": "cd backend && npm start",
+    "backend:dev": "cd backend && npm run dev"
+  },
+  "dependencies": {
+    "framer-motion": "^12.38.0",
+    "react-router-dom": "^7.14.1"
+  }
+}
