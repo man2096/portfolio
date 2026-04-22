@@ -9,6 +9,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const dbPath = path.join(__dirname, "database.sqlite");
 const port = Number(process.env.PORT) || 4000;
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || "admin@portfolio.local")
+  .trim()
+  .toLowerCase();
+const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || "admin12345");
+const ADMIN_SESSION_TTL_MS = Number(process.env.ADMIN_SESSION_TTL_MS) || 1000 * 60 * 60 * 8;
+const adminSessions = new Map();
 const allowedOrigins = new Set(
   [
     "http://localhost:5173",
@@ -132,6 +138,59 @@ function get(database, sql, params = []) {
   });
 }
 
+function createAdminSession(user) {
+  const token = crypto.randomBytes(24).toString("hex");
+  const expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
+  adminSessions.set(token, {
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    expiresAt,
+  });
+
+  return { token, expiresAt };
+}
+
+function readAdminSession(token) {
+  const session = adminSessions.get(token);
+  if (!session) {
+    return null;
+  }
+
+  if (Date.now() > session.expiresAt) {
+    adminSessions.delete(token);
+    return null;
+  }
+
+  return session;
+}
+
+function cleanupExpiredAdminSessions() {
+  const now = Date.now();
+  for (const [token, session] of adminSessions.entries()) {
+    if (now > session.expiresAt) {
+      adminSessions.delete(token);
+    }
+  }
+}
+
+function requireAdmin(req, res, next) {
+  const authHeader = String(req.headers.authorization || "");
+  const [scheme, token] = authHeader.split(" ");
+
+  if (scheme !== "Bearer" || !token) {
+    return res.status(401).json({ error: "Admin authorization is required." });
+  }
+
+  const session = readAdminSession(token);
+  if (!session || session.role !== "admin") {
+    return res.status(401).json({ error: "Session expired or invalid. Please log in again." });
+  }
+
+  req.admin = session;
+  return next();
+}
+
 const app = express();
 
 process.on("unhandledRejection", (error) => {
@@ -185,6 +244,34 @@ await exec(
   `,
 );
 
+try {
+  await exec(db, "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
+} catch (error) {
+  if (!String(error?.message || "").includes("duplicate column name")) {
+    throw error;
+  }
+}
+
+const adminUser = await get(
+  db,
+  "SELECT id, email, role FROM users WHERE email = ?",
+  [ADMIN_EMAIL],
+);
+
+if (!adminUser) {
+  const createdAt = new Date().toISOString();
+  await run(
+    db,
+    "INSERT INTO users (email, passwordHash, createdAt, role) VALUES (?, ?, ?, ?)",
+    [ADMIN_EMAIL, hashPassword(ADMIN_PASSWORD), createdAt, "admin"],
+  );
+  console.log(`Admin user seeded: ${ADMIN_EMAIL}`);
+} else if (adminUser.role !== "admin") {
+  await run(db, "UPDATE users SET role = 'admin' WHERE id = ?", [adminUser.id]);
+}
+
+setInterval(cleanupExpiredAdminSessions, 1000 * 60 * 5).unref();
+
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", message: "Backend is running." });
 });
@@ -216,8 +303,8 @@ app.post("/api/auth/signup", async (req, res, next) => {
     const passwordHash = hashPassword(password);
     const result = await run(
       db,
-      "INSERT INTO users (email, passwordHash, createdAt) VALUES (?, ?, ?)",
-      [email, passwordHash, createdAt],
+      "INSERT INTO users (email, passwordHash, createdAt, role) VALUES (?, ?, ?, ?)",
+      [email, passwordHash, createdAt, "user"],
     );
 
     return res.status(201).json({
@@ -242,7 +329,7 @@ app.post("/api/auth/login", async (req, res, next) => {
 
     const user = await get(
       db,
-      "SELECT id, email, passwordHash, createdAt FROM users WHERE email = ?",
+      "SELECT id, email, passwordHash, role, createdAt FROM users WHERE email = ?",
       [email],
     );
 
@@ -253,8 +340,42 @@ app.post("/api/auth/login", async (req, res, next) => {
     return res.json({
       id: user.id,
       email: user.email,
+      role: user.role,
       createdAt: user.createdAt,
       message: "Login successful.",
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/admin/login", async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+
+    if (!email || !password) {
+      return res.status(400).json({ error: "Email and password are required." });
+    }
+
+    const user = await get(
+      db,
+      "SELECT id, email, passwordHash, role FROM users WHERE email = ?",
+      [email],
+    );
+
+    if (!user || user.role !== "admin" || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ error: "Invalid admin credentials." });
+    }
+
+    const session = createAdminSession(user);
+    return res.json({
+      token: session.token,
+      expiresAt: new Date(session.expiresAt).toISOString(),
+      admin: {
+        id: user.id,
+        email: user.email,
+      },
     });
   } catch (error) {
     return next(error);
@@ -302,7 +423,21 @@ app.post("/api/contact", async (req, res, next) => {
   }
 });
 
-app.get("/api/contacts", async (req, res, next) => {
+app.get("/api/admin/overview", requireAdmin, async (req, res, next) => {
+  try {
+    const contactCount = await get(db, "SELECT COUNT(*) as total FROM contacts");
+    const userCount = await get(db, "SELECT COUNT(*) as total FROM users");
+    res.json({
+      contacts: Number(contactCount?.total || 0),
+      users: Number(userCount?.total || 0),
+      loggedInAdmin: req.admin.email,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/contacts", requireAdmin, async (req, res, next) => {
   try {
     const contacts = await all(
       db,
@@ -314,11 +449,11 @@ app.get("/api/contacts", async (req, res, next) => {
   }
 });
 
-app.get("/api/users", async (req, res, next) => {
+app.get("/api/users", requireAdmin, async (req, res, next) => {
   try {
     const users = await all(
       db,
-      "SELECT id, email, createdAt FROM users ORDER BY createdAt DESC, id DESC",
+      "SELECT id, email, role, createdAt FROM users ORDER BY createdAt DESC, id DESC",
     );
     res.json(users);
   } catch (error) {
