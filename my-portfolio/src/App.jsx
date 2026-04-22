@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
+const ADMIN_TOKEN_KEY = "portfolio_admin_token";
+
 async function readResponseData(response) {
   const contentType = response.headers.get("content-type") || "";
   const rawBody = await response.text();
@@ -20,6 +22,17 @@ async function readResponseData(response) {
   }
 
   return { error: rawBody };
+}
+
+async function apiRequest(url, options = {}) {
+  const response = await fetch(url, options);
+  const data = await readResponseData(response);
+
+  if (!response.ok) {
+    throw new Error(data.error || "Request failed.");
+  }
+
+  return data;
 }
 
 function Navbar() {
@@ -43,6 +56,7 @@ function Navbar() {
           <Link to="/skills" className="hover:text-blue-400 transition-colors">Skills</Link>
           <Link to="/projects" className="hover:text-blue-400 transition-colors">Projects</Link>
           <Link to="/contact" className="hover:text-blue-400 transition-colors">Contact</Link>
+          <Link to="/admin" className="hover:text-blue-400 transition-colors">Admin</Link>
           <Link to="/login" className="bg-blue-600 px-4 py-1 rounded-xl hover:bg-blue-700 transition-colors">Login</Link>
         </div>
 
@@ -81,6 +95,7 @@ function Navbar() {
             <Link to="/skills" className="hover:text-blue-400 transition-colors" onClick={() => setIsOpen(false)}>Skills</Link>
             <Link to="/projects" className="hover:text-blue-400 transition-colors" onClick={() => setIsOpen(false)}>Projects</Link>
             <Link to="/contact" className="hover:text-blue-400 transition-colors" onClick={() => setIsOpen(false)}>Contact</Link>
+            <Link to="/admin" className="hover:text-blue-400 transition-colors" onClick={() => setIsOpen(false)}>Admin</Link>
             <Link to="/login" className="bg-blue-600 px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors text-center" onClick={() => setIsOpen(false)}>Login</Link>
           </div>
         </motion.div>
@@ -998,6 +1013,235 @@ function AuthForm({ title }) {
 function Login() { return <AuthForm title="Login" />; }
 function Signup() { return <AuthForm title="Sign Up" />; }
 
+function AdminPanel() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [token, setToken] = useState(() => localStorage.getItem(ADMIN_TOKEN_KEY) || "");
+  const [status, setStatus] = useState({ type: "", message: "" });
+  const [isLoading, setIsLoading] = useState(false);
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [overview, setOverview] = useState({ contacts: 0, users: 0, loggedInAdmin: "" });
+  const [contacts, setContacts] = useState([]);
+  const [users, setUsers] = useState([]);
+
+  const clearSession = () => {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    setToken("");
+    setOverview({ contacts: 0, users: 0, loggedInAdmin: "" });
+    setContacts([]);
+    setUsers([]);
+  };
+
+  const loadAdminData = async (currentToken) => {
+    setIsLoading(true);
+    setStatus({ type: "", message: "" });
+
+    try {
+      const authHeaders = {
+        Authorization: `Bearer ${currentToken}`,
+      };
+      const [overviewData, contactsData, usersData] = await Promise.all([
+        apiRequest("/api/admin/overview", { headers: authHeaders }),
+        apiRequest("/api/contacts", { headers: authHeaders }),
+        apiRequest("/api/users", { headers: authHeaders }),
+      ]);
+      setOverview(overviewData);
+      setContacts(contactsData);
+      setUsers(usersData);
+    } catch (error) {
+      console.error(error);
+      setStatus({
+        type: "error",
+        message: error.message || "Unable to load admin data.",
+      });
+      if (String(error.message || "").toLowerCase().includes("session")) {
+        clearSession();
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (token) {
+      loadAdminData(token);
+    }
+  }, [token]);
+
+  const handleAdminLogin = async (event) => {
+    event.preventDefault();
+    setIsAuthLoading(true);
+    setStatus({ type: "", message: "" });
+
+    try {
+      const data = await apiRequest("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
+      setToken(data.token);
+      setEmail("");
+      setPassword("");
+      setStatus({ type: "success", message: "Admin login successful." });
+    } catch (error) {
+      console.error(error);
+      setStatus({
+        type: "error",
+        message: error.message || "Admin login failed.",
+      });
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  if (!token) {
+    return (
+      <AnimatedPage>
+        <div className="flex items-center justify-center min-h-[80vh] px-4 lg:px-8 xl:px-16">
+          <div className="bg-gray-900/60 dark:bg-gray-800/60 backdrop-blur-lg p-6 md:p-8 rounded-2xl w-full max-w-md shadow-xl">
+            <h2 className="text-2xl font-bold mb-6 text-center">Admin Panel Login</h2>
+            <form className="space-y-4" onSubmit={handleAdminLogin}>
+              <input
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                type="email"
+                placeholder="Admin email"
+                className="w-full p-3 rounded bg-gray-800 border border-gray-700 focus:border-blue-500 focus:outline-none transition-colors"
+              />
+              <input
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                type="password"
+                placeholder="Admin password"
+                className="w-full p-3 rounded bg-gray-800 border border-gray-700 focus:border-blue-500 focus:outline-none transition-colors"
+              />
+              <button
+                className="w-full bg-blue-600 py-3 rounded-xl hover:bg-blue-700 transition-colors font-semibold"
+                type="submit"
+                disabled={isAuthLoading}
+              >
+                {isAuthLoading ? "Please wait..." : "Login as Admin"}
+              </button>
+              {status.message && (
+                <p className={`text-sm ${status.type === "success" ? "text-green-300" : "text-red-300"}`}>
+                  {status.message}
+                </p>
+              )}
+            </form>
+          </div>
+        </div>
+      </AnimatedPage>
+    );
+  }
+
+  return (
+    <AnimatedPage>
+      <div className="px-4 md:px-10 lg:px-16 xl:px-24 py-12">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
+            <div>
+              <h2 className="text-3xl font-bold">Admin Dashboard</h2>
+              <p className="text-gray-400 text-sm">
+                Logged in as: {overview.loggedInAdmin || "admin"}
+              </p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => loadAdminData(token)}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm"
+                disabled={isLoading}
+              >
+                Refresh
+              </button>
+              <button
+                onClick={clearSession}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-sm"
+              >
+                Logout
+              </button>
+            </div>
+          </div>
+
+          {status.message && (
+            <p className={`mb-4 text-sm ${status.type === "success" ? "text-green-300" : "text-red-300"}`}>
+              {status.message}
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+            <div className="bg-gray-900/70 border border-gray-700 rounded-xl p-5">
+              <p className="text-gray-400 text-sm">Total Contacts</p>
+              <p className="text-3xl font-bold mt-1">{overview.contacts}</p>
+            </div>
+            <div className="bg-gray-900/70 border border-gray-700 rounded-xl p-5">
+              <p className="text-gray-400 text-sm">Total Users</p>
+              <p className="text-3xl font-bold mt-1">{overview.users}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div className="bg-gray-900/70 border border-gray-700 rounded-xl p-5 overflow-auto">
+              <h3 className="text-lg font-semibold mb-4">Contact Messages</h3>
+              <table className="w-full text-sm">
+                <thead className="text-left text-gray-400 border-b border-gray-700">
+                  <tr>
+                    <th className="py-2 pr-2">Name</th>
+                    <th className="py-2 pr-2">Email</th>
+                    <th className="py-2 pr-2">Message</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contacts.map((item) => (
+                    <tr key={item.id} className="border-b border-gray-800">
+                      <td className="py-2 pr-2">{item.firstName} {item.lastName}</td>
+                      <td className="py-2 pr-2">{item.email}</td>
+                      <td className="py-2 pr-2">{item.message}</td>
+                    </tr>
+                  ))}
+                  {!contacts.length && (
+                    <tr>
+                      <td className="py-3 text-gray-500" colSpan={3}>No contacts yet.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="bg-gray-900/70 border border-gray-700 rounded-xl p-5 overflow-auto">
+              <h3 className="text-lg font-semibold mb-4">Registered Users</h3>
+              <table className="w-full text-sm">
+                <thead className="text-left text-gray-400 border-b border-gray-700">
+                  <tr>
+                    <th className="py-2 pr-2">Email</th>
+                    <th className="py-2 pr-2">Role</th>
+                    <th className="py-2 pr-2">Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((item) => (
+                    <tr key={item.id} className="border-b border-gray-800">
+                      <td className="py-2 pr-2">{item.email}</td>
+                      <td className="py-2 pr-2">{item.role}</td>
+                      <td className="py-2 pr-2">{new Date(item.createdAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                  {!users.length && (
+                    <tr>
+                      <td className="py-3 text-gray-500" colSpan={3}>No users yet.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </AnimatedPage>
+  );
+}
+
 function AnimatedRoutes() {
   const location = useLocation();
 
@@ -1010,6 +1254,7 @@ function AnimatedRoutes() {
         <Route path="/contact" element={<Contact />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/admin" element={<AdminPanel />} />
       </Routes>
     </AnimatePresence>
   );
