@@ -3,12 +3,18 @@
     "dev": "cd my-portfolio && npm run dev",
     "build": "cd my-portfolio && npm run build",
     "lint": "cd my-portfolio && npm run lint",
-    "preview": "cd my-portfolio && npm run preview",
+    "preview": "wrangler dev",
     "backend:start": "cd backend && npm start",
-    "backend:dev": "cd backend && npm run dev"
+    "backend:dev": "cd backend && npm run dev",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "framer-motion": "^12.38.0",
     "react-router-dom": "^7.14.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.52.1",
+    "isbot": "^5.2.1",
+    "wrangler": "^4.123.0"
   }
 }

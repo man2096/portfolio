@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from "react-router-dom";
+// eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from "framer-motion";
 
 const ADMIN_TOKEN_KEY = "portfolio_admin_token";
@@ -1032,7 +1033,7 @@ function AdminPanel() {
     setUsers([]);
   };
 
-  const loadAdminData = async (currentToken) => {
+  const loadAdminData = useCallback(async (currentToken) => {
     setIsLoading(true);
     setStatus({ type: "", message: "" });
 
@@ -1060,13 +1061,17 @@ function AdminPanel() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (token) {
-      loadAdminData(token);
-    }
-  }, [token]);
+    if (!token) return;
+    
+    const fetchData = async () => {
+      await loadAdminData(token);
+    };
+    
+    fetchData();
+  }, [token, loadAdminData]);
 
   const handleAdminLogin = async (event) => {
     event.preventDefault();

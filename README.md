@@ -1,4 +1,10 @@
 # Portfolio
+portfolio/
+├── index.html
+├── style.css
+├── script.js
+├── images/
+└── package.json
 
 Public portfolio website with an admin panel connected to backend APIs and SQLite database.
 
